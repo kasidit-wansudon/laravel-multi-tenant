@@ -190,7 +190,7 @@ composer test
 ```
 
 The test application has a `notes` table in the central database too, with a row that says `CENTRAL`, so a
-fallback to the wrong database cannot pass unnoticed. It was run with PHP 8.5 on Laravel 11.36 and the
+fallback to the wrong database cannot pass unnoticed. It was run with PHP 8.4 and 8.5 on Laravel 11.36 and the
 newest 11, 12 and 13. SQLite files are the default; the suite also passes on PostgreSQL 14 and MySQL 9.6 and
 with Redis as a cache store:
 
