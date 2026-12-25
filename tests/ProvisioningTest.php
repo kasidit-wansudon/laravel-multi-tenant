@@ -83,6 +83,7 @@ class ProvisioningTest extends TestCase
     public function test_an_active_tenant_is_never_created_a_second_time(): void
     {
         $this->note($this->acme, 'precious');
+        $this->acme->status = TenantStatus::Pending;   // read a moment before somebody else finished it
 
         try {
             $this->app->make(Provisioner::class)->finish($this->acme);

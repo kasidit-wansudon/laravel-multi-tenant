@@ -4,6 +4,7 @@ namespace OakStack\Tenancy\Tests;
 
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use OakStack\Tenancy\TenantDatabase;
 use OakStack\Tenancy\TenantStatus;
 
 /** One worker works for all tenants. */
@@ -26,6 +27,20 @@ class QueueTest extends TestCase
 
         $this->assertSame([['a', 'acme'], ['c', 'central'], ['g', 'globex']], WriteNote::$log);
         $this->assertSame([['a'], ['g'], ['c']], [$this->notesOf($this->acme), $this->notesOf($this->globex), $this->strayNotes()]);
+    }
+
+    /** Each dispatch() returns an object that queues its job when it is thrown away. */
+    public function test_a_list_of_dispatched_jobs_stays_in_the_tenant(): void
+    {
+        $this->acme->run(fn () => WriteNote::dispatch('one'));
+        $this->acme->run(fn () => [WriteNote::dispatch('two'), 'kept']);
+        $this->acme->run(fn () => collect(['three', 'four'])->map(fn ($text) => WriteNote::dispatch($text)));
+
+        $this->work();
+
+        $this->assertSame(['one', 'two', 'three', 'four'], $this->notesOf($this->acme));
+        $this->assertSame([], $this->strayNotes());
+        $this->assertSame([1 => 'kept'], array_filter($this->acme->run(fn () => [WriteNote::dispatch('five'), 'kept'])));
     }
 
     public function test_a_job_finds_its_record_and_passes_the_tenant_on(): void
@@ -77,6 +92,23 @@ class QueueTest extends TestCase
         $this->assertSame([['suspended', 'globex']], WriteNote::$log);
         $this->assertSame(1, DB::table('failed_jobs')->count());
         $this->assertSame([], $this->strayNotes());
+    }
+
+    /** The worker calls failed() of a job that it was not allowed to start. */
+    public function test_the_failed_method_of_a_refused_job_does_not_reach_the_central_database(): void
+    {
+        $this->acme->run(fn () => FailingJob::dispatch());
+        $this->globex->run(fn () => [FailingJob::dispatch(), WriteNote::dispatch('nobody is there')]);
+        $this->acme->forceFill(['status' => TenantStatus::Cancelled])->save();
+        $this->app->make(TenantDatabase::class)->drop($this->globex);
+        $this->globex->delete();
+
+        $this->work();
+
+        $this->assertSame(['failed'], $this->notesOf($this->acme));
+        $this->assertSame([], $this->strayNotes());
+        $this->assertSame([], WriteNote::$log);
+        $this->assertSame(3, DB::table('failed_jobs')->count());
     }
 
     public function test_a_job_that_runs_at_once_comes_back(): void

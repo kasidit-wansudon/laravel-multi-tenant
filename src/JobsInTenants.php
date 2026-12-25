@@ -36,13 +36,17 @@ class JobsInTenants
         }
 
         $uuid = $event->job->payload()['tenant'] ?? null;
-        $tenant = $uuid ? Tenant::named($uuid) : null;
+        $tenant = $uuid ? Tenant::firstWhere('uuid', $uuid) : null;
 
-        if ($tenant?->status === TenantStatus::Cancelled) {
+        // failed() of a refused job is still called. It has to find its own tenant or, if that is not
+        // there any more, a connection that leads nowhere, but never the central database.
+        $this->running[$event->job] = $this->tenants->enter(
+            $tenant ?? ($uuid ? (new Tenant)->forceFill(['uuid' => $uuid, 'database_name' => 'tenant_is_gone']) : null)
+        );
+
+        if ($uuid && (! $tenant || $tenant->status === TenantStatus::Cancelled)) {
             throw new TenantNotFound($uuid);
         }
-
-        $this->running[$event->job] = $this->tenants->enter($tenant);
     }
 
     /** The last event of an attempt, after failed() of the job. */

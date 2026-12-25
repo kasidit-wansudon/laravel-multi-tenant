@@ -55,7 +55,7 @@ class Provisioner
      */
     public function finish(Tenant $tenant): Tenant
     {
-        if ($tenant->status !== TenantStatus::Pending) {
+        if ($tenant->refresh()->status !== TenantStatus::Pending) {   // as it is now: the next step drops a database
             throw new RuntimeException("The tenant {$tenant->subdomain} has a database already.");
         }
 
