@@ -11,4 +11,13 @@ trait UsesCentralConnection
     {
         return app(TenantManager::class)->centralConnection();
     }
+
+    /**
+     * Laravel hands the connection of a model on to its relations, so $user->notes() would read and
+     * write the central database. Here a related model says itself where it lives, by this trait or not.
+     */
+    protected function newRelatedInstance($class)
+    {
+        return new $class;
+    }
 }

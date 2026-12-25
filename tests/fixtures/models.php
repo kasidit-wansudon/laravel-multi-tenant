@@ -3,6 +3,7 @@
 namespace OakStack\Tenancy\Tests;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Seeder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use OakStack\Tenancy\Concerns\BelongsToTenant;
@@ -15,6 +16,16 @@ class User extends Authenticatable
     public $timestamps = false;
 
     protected $guarded = [];
+
+    public function notes(): HasMany
+    {
+        return $this->hasMany(Note::class);
+    }
+
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class, 'number', 'name');
+    }
 }
 
 /** Lives in the database of every tenant. */

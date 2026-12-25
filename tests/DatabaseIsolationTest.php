@@ -79,6 +79,23 @@ class DatabaseIsolationTest extends TestCase
         $this->assertSame(['acme'], $this->notesOf($this->acme));
     }
 
+    /** Laravel gives the connection of the user to the related model, and that is the central one. */
+    public function test_the_relations_of_a_central_user_lead_into_the_tenant(): void
+    {
+        $ann = User::create(['name' => 'Ann']);
+
+        $this->acme->run(function () use ($ann) {
+            $ann->notes()->create(['text' => 'by Ann']);
+            $ann->invoices()->create();
+            $this->assertSame(['by Ann'], User::with('notes')->find($ann->id)->notes->pluck('text')->all());
+            $this->assertSame(1, $ann->invoices()->count());   // a shared table is central for everybody
+        });
+
+        $this->assertSame(['by Ann'], $this->notesOf($this->acme));
+        $this->assertSame(0, $this->globex->run(fn () => $ann->notes()->count() + $ann->invoices()->count()));
+        $this->assertSame([], $this->strayNotes());
+    }
+
     public function test_nesting_comes_back_to_where_it_was_also_after_an_exception(): void
     {
         $seen = [];

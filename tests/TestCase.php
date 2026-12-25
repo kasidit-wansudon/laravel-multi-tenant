@@ -88,6 +88,7 @@ abstract class TestCase extends Testbench
         });
         Schema::create('notes', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('user_id')->nullable();
             $table->string('text');
         });
         DB::table('notes')->insert(['text' => 'CENTRAL']);
