@@ -79,6 +79,7 @@ two different tenants, the answer is 400.
 ```php
 use OakStack\Tenancy\Models\Tenant;
 use OakStack\Tenancy\TenantManager;
+use OakStack\Tenancy\TenantRole;
 
 $acme = Tenant::named('acme');                       // by subdomain or uuid
 $acme->run(fn () => Note::count());                  // inside, and back again
