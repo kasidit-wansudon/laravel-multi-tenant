@@ -85,9 +85,15 @@ $acme = Tenant::named('acme');                       // by subdomain or uuid
 $acme->run(fn () => Note::count());                  // inside, and back again
 $acme->addMember($user, TenantRole::Admin);
 
-app(TenantManager::class)->current();                // ?Tenant
-app(TenantManager::class)->central(fn () => ...);    // outside of any tenant, from within one
+$tenancy = app(TenantManager::class);
+$tenancy->current();                                 // ?Tenant
+$tenancy->central(fn () => ...);                     // outside of any tenant, from within one
+app()->terminating($tenancy->bind(fn () => ...));    // later, but in the tenant of now
 ```
+
+Relations between the two sides work: `$user->notes()` of a central user reads and writes the notes of the
+active tenant. A related model lives in the tenant database unless it uses `UsesCentralConnection` too, and
+that includes `$user->notifications()`. Joins cannot cross the border, so no `whereHas('notes')` on users.
 
 For a table that all tenants share, keep it in the central database, give it a `tenant_id` and use
 `BelongsToTenant`:
@@ -126,11 +132,15 @@ If `tenant:create` was killed half way, the tenant stays `pending` and `tenant:m
 | POST | `/api/tenants/{uuid}/suspend`, `/resume` | gate `manageTenants` |
 
 Define the two gates in your application; until then they refuse everybody. `manageTenants` is for the
-operator and opens all the rows below the first. The middleware is `['api', 'auth']`, for Sanctum change it
-to `['api', 'auth:sanctum']` in the config. Creating a tenant runs its migrations within the request.
+operator and opens all the rows below the first. Creating a tenant runs its migrations within the request.
 
-Suspended tenants answer 403. Cancelled ones answer 404 for good, but nothing is deleted: the database stays,
-and the subdomain is not given away, so that old links do not lead to another customer.
+The middleware is `['api', 'auth']`, which asks your default guard. A new Laravel application has only the
+session guard, and the `api` group starts no session: set `['api', 'auth:sanctum']` for tokens or
+`['web', 'auth']` for a page of your own.
+
+The address of a suspended tenant answers 403. That of a cancelled one answers 404 for good, but nothing is
+deleted: the database stays, and the subdomain is not given away, so that old links do not lead to another
+customer.
 
 ## What is guarded
 
@@ -144,9 +154,11 @@ and the subdomain is not given away, so that old links do not lead to another cu
   limiter or an injected cache does not remember the tenant of before. `Cache::flush()` inside a tenant
   throws, because it would empty the cache of all.
 - **The end of the request counts, not the response.** Streamed downloads, `defer()` and
-  `dispatchAfterResponse()` still run in the tenant.
+  `dispatchAfterResponse()` still run in the tenant. Postponed inside `$acme->run(...)`, they run in acme,
+  whoever is active at the end.
 - **`$acme->run(fn () => SendInvoice::dispatch())` queues for acme.** The object `dispatch()` returns would
-  normally queue the job later, outside.
+  normally queue the job later, outside. A list of them is fine too.
+- **Jobs of a cancelled tenant fail**, and their `failed()` method still runs in the database of that tenant.
 - **Model binding and `auth` come after the tenant**, however the route is written.
 - **A lost database is an error.** `migrate --force` would create an empty one and report success.
 
@@ -154,6 +166,10 @@ and the subdomain is not given away, so that old links do not lead to another cu
 
 - Not separated: files and storage disks, `Redis::` used directly, broadcasting channels, logs. Use
   `current()->uuid` in your paths and names.
+- `Concurrency::run()` and the queue connection `background` start a new PHP process, which does not know the
+  tenant and works in the central database. Open it there: `Tenant::named($uuid)->run(...)`.
+- Sanctum looks for its tokens in the active database. If users are to call tenant routes with a token, give
+  Sanctum a `PersonalAccessToken` of your own that uses `UsesCentralConnection`.
 - `BelongsToTenant` guards Eloquent models. `DB::table()`, `insert()`, `upsert()` and the validation rules
   `unique` and `exists` do not know about it.
 - User accounts inside the tenant databases are not supported. A session would then mean user 5 of whatever
