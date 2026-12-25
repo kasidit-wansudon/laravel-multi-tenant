@@ -4,6 +4,7 @@ namespace OakStack\Tenancy\Tests;
 
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
+use Illuminate\Queue\DeferredQueue;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
@@ -110,6 +111,36 @@ class RequestTest extends TestCase
         $this->assertEqualsCanonicalizing(['streamed', 'deferred', 'after the response', 'terminating'], $this->notesOf($this->acme));
         $this->assertSame([], $this->strayNotes());
         $this->assertNull($this->tenancy()->current());
+    }
+
+    /** A request of globex looks into acme and postpones something there. */
+    public function test_what_is_postponed_inside_run_stays_in_that_tenant(): void
+    {
+        config(['queue.connections.deferred' => ['driver' => 'deferred']]);
+        $write = fn (string $text) => fn () => Note::create(['text' => $text]);
+        $expected = ['deferred', 'after the response', 'bound'];
+
+        Route::get('other', function () use ($write) {
+            $this->acme->run(function () use ($write) {
+                defer($write('deferred'));
+                WriteNote::dispatchAfterResponse('after the response');
+                app()->terminating($this->tenancy()->bind($write('bound')));
+
+                if (class_exists(DeferredQueue::class)) {
+                    WriteNote::dispatch('deferred queue')->onConnection('deferred');
+                }
+            });
+            defer($write('own'));
+        })->middleware('tenant');
+        $this->get('http://globex.app.test/other')->assertOk();
+
+        if (class_exists(DeferredQueue::class)) {   // not in Laravel 11
+            $expected[] = 'deferred queue';
+        }
+
+        $this->assertEqualsCanonicalizing($expected, $this->notesOf($this->acme));
+        $this->assertSame(['own'], $this->notesOf($this->globex));
+        $this->assertSame([], $this->strayNotes());
     }
 
     /** Written in the wrong order on purpose: model binding and auth must still come after the tenant. */

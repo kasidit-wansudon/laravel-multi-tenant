@@ -11,10 +11,8 @@ return [
     // Nobody can register these.
     'reserved_subdomains' => ['www', 'api', 'app', 'admin', 'mail', 'static', 'status'],
 
-    // The connection of the central database. Null takes the default connection.
-    'central_connection' => null,
-
-    // Tenants get a copy of this connection with another database name. Null takes the central one.
+    // Tenants get a copy of this connection with another database name. Null takes the default
+    // connection, which is the central database.
     // Its user must be allowed to create databases.
     'template_connection' => null,
 

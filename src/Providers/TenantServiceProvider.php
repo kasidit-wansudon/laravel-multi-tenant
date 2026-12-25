@@ -2,18 +2,23 @@
 
 namespace OakStack\Tenancy\Providers;
 
+use Illuminate\Bus\Dispatcher;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Contracts\Queue\Factory as Queues;
 use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Queue;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use OakStack\Tenancy\Cache\TenantCacheManager;
 use OakStack\Tenancy\Commands;
 use OakStack\Tenancy\JobsInTenants;
+use OakStack\Tenancy\Later\TenantDeferredCallbacks;
+use OakStack\Tenancy\Later\TenantDispatcher;
 use OakStack\Tenancy\Middleware\IdentifyTenant;
 use OakStack\Tenancy\Middleware\RequireMember;
 use OakStack\Tenancy\TenantDatabase;
@@ -30,6 +35,10 @@ class TenantServiceProvider extends ServiceProvider
         $this->app->singleton(JobsInTenants::class);
 
         $this->app->extend('cache', fn ($manager, $app) => new TenantCacheManager($app));
+        $this->app->extend(Dispatcher::class, fn ($dispatcher, $app) => new TenantDispatcher(
+            $app, fn ($connection = null) => $app->make(Queues::class)->connection($connection)
+        ));
+        $this->app->scoped(DeferredCallbackCollection::class, TenantDeferredCallbacks::class);
     }
 
     public function boot(Router $router): void
@@ -59,7 +68,7 @@ class TenantServiceProvider extends ServiceProvider
 
     private function central(): string
     {
-        return config('tenancy.central_connection') ?? config('database.default');
+        return config('database.default');
     }
 
     /**

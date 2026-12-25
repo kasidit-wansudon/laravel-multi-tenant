@@ -5,6 +5,7 @@ namespace OakStack\Tenancy;
 use Closure;
 use Illuminate\Broadcasting\PendingBroadcast;
 use Illuminate\Foundation\Bus\PendingDispatch;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use OakStack\Tenancy\Exceptions\NoTenant;
 use OakStack\Tenancy\Models\Tenant;
@@ -48,6 +49,17 @@ class TenantManager
     }
 
     /**
+     * For something that runs later: app()->terminating($tenancy->bind(fn () => ...)). It gets the
+     * tenant of now and not the one that happens to be active then.
+     */
+    public function bind(Closure $do): Closure
+    {
+        $tenant = $this->current();
+
+        return fn () => $this->within($tenant, $do);
+    }
+
+    /**
      * For code that has a beginning and an end in different places, such as a middleware. Returns
      * what leave() needs to come back to the state of now.
      */
@@ -84,18 +96,26 @@ class TenantManager
         $depth = $this->enter($tenant);
 
         try {
-            $result = $do($tenant);
-
-            // `run(fn () => SendInvoice::dispatch())` returns an object that queues the job when it is
-            // thrown away. That has to happen here: outside, the job would belong to nobody.
-            if ($result instanceof PendingDispatch || $result instanceof PendingBroadcast) {
-                $result = null;
-            }
-
-            return $result;
+            return $this->queueNow($do($tenant));
         } finally {
             $this->leave($depth);
         }
+    }
+
+    /**
+     * `run(fn () => SendInvoice::dispatch())` returns an object that queues the job when it is thrown
+     * away, which happens here. Outside, the job would belong to nobody. The same for a list of them,
+     * as in `run(fn () => $users->map(fn ($user) => Remind::dispatch($user)))`.
+     */
+    private function queueNow(mixed $result): mixed
+    {
+        $keep = fn ($value) => $value instanceof PendingDispatch || $value instanceof PendingBroadcast ? null : $value;
+
+        return match (true) {
+            is_array($result) => array_map($keep, $result),
+            $result instanceof Collection => $result->transform($keep),
+            default => $keep($result),
+        };
     }
 
     private function activate(): void
