@@ -190,9 +190,8 @@ composer test
 ```
 
 The test application has a `notes` table in the central database too, with a row that says `CENTRAL`, so a
-fallback to the wrong database cannot pass unnoticed. It was run with PHP 8.4 and 8.5 on Laravel 11.36 and the
-newest 11, 12 and 13. SQLite files are the default; the suite also passes on PostgreSQL 14 and MySQL 9.6 and
-with Redis as a cache store:
+fallback to the wrong database cannot pass unnoticed. SQLite files are the default. For a server, with Redis as
+a cache store:
 
 ```bash
 TEST_DB=mysql DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=tenancy_test DB_USERNAME=root DB_PASSWORD= \
@@ -201,6 +200,23 @@ REDIS_PORT=6379 composer test
 
 **It drops all tables of that database, creates and drops databases called `tenant_…`, and empties Redis
 database 1.**
+
+What was run:
+
+| PHP | Laravel | Database |
+|---|---|---|
+| 8.2 | 11.36.0, 12.78 | SQLite, MySQL 8.4 with Redis |
+| 8.3 | 11.36.0, 13.49 | SQLite, MySQL 8.4 with Redis |
+| 8.4, 8.5 | 11.36 and the newest 11, 12 and 13 | SQLite, some also PostgreSQL 14 and MySQL 9.6 with Redis |
+
+To repeat a run with the oldest Laravel:
+
+```bash
+composer update --with laravel/framework:11.36.0 --with symfony/console:~7.3.0
+composer test
+```
+
+The second limit is for Laravel itself: releases this old cannot run their commands with Symfony Console 7.4.
 
 ## License
 
