@@ -7,7 +7,7 @@
     "authors": [{ "name": "Kasidit Wansudon" }],
     "require": {
         "php": "^8.2",
-        "laravel/framework": "^11.31 || ^12.0 || ^13.0"
+        "laravel/framework": "^11.36 || ^12.0 || ^13.0"
     },
     "require-dev": {
         "laravel/pint": "^1.18",

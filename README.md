@@ -34,7 +34,7 @@ curl -d text="Order more tea" http://acme.localhost:8000/notes
 
 ## Install
 
-Laravel 11.31 or newer, 12 or 13, with PHP 8.2+. MySQL, PostgreSQL or SQLite. Not on Packagist:
+Laravel 11.36 or newer, 12 or 13, with PHP 8.2+. MySQL, PostgreSQL or SQLite. Not on Packagist:
 
 ```bash
 composer config repositories.tenancy vcs https://github.com/kasidit-wansudon/laravel-multi-tenant
@@ -190,8 +190,9 @@ composer test
 ```
 
 The test application has a `notes` table in the central database too, with a row that says `CENTRAL`, so a
-fallback to the wrong database cannot pass unnoticed. SQLite files are the default; the suite also passes on
-PostgreSQL 14 and MySQL 9.6 and with Redis as a cache store:
+fallback to the wrong database cannot pass unnoticed. It was run with PHP 8.5 on Laravel 11.36 and the
+newest 11, 12 and 13. SQLite files are the default; the suite also passes on PostgreSQL 14 and MySQL 9.6 and
+with Redis as a cache store:
 
 ```bash
 TEST_DB=mysql DB_HOST=127.0.0.1 DB_PORT=3306 DB_DATABASE=tenancy_test DB_USERNAME=root DB_PASSWORD= \
